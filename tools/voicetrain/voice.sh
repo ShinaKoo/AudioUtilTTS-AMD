@@ -150,7 +150,8 @@ PY
     # torch goes first so the other packages build on it. TORCH_INDEX_URL picks
     # the build: a ROCm index for AMD cards; unset, the pinned CUDA build from PyPI.
     if [ -n "${TORCH_INDEX_URL:-}" ]; then
-        uv pip install --quiet --python "$TRAIN/bin/python" --index-url "$TORCH_INDEX_URL" torch torchaudio \
+        uv pip install --quiet --python "$TRAIN/bin/python" --index-url "$TORCH_INDEX_URL" \
+            --reinstall-package torch --reinstall-package torchaudio torch torchaudio \
             || die "could not install torch from $TORCH_INDEX_URL"
     else
         uv pip install --quiet --python "$TRAIN/bin/python" torch==2.14.1 torchaudio==2.11.0 \
