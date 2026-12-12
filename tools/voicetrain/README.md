@@ -43,6 +43,19 @@ bash voice.sh make MyVoice /path/to/clips /path/to/out MaleNord,MaleGuard
 
 `bash voice.sh help` lists the commands and the settings.
 
+### AMD GPUs (ROCm)
+
+Setup installs the CUDA build of torch from PyPI unless told otherwise. On an
+AMD card, give it a ROCm build of PyTorch first, for example:
+
+```
+TORCH_INDEX_URL=https://download.pytorch.org/whl/nightly/rocm7.2 bash voice.sh setup
+```
+
+Use the index that matches your ROCm version (see pytorch.org). The GPU check
+in setup uses `torch.cuda`, which a ROCm build also provides. The kit is tested
+on NVIDIA; ROCm runs are not yet verified by the maintainers.
+
 ## The clips folder
 
 Audio files (wav, mp3, flac, ogg, m4a, opus, wma) of 1.5 to 12 seconds each,

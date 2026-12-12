@@ -19,6 +19,7 @@
 #   BATCH             batch size                        (2)
 #   GPU_FRACTION      share of the card PyTorch may use (0.90)
 #   DEVICE            cuda or cpu, for the voice extraction (cuda)
+#   TORCH_INDEX_URL   index to take torch from, e.g. a ROCm build (PyPI CUDA build)
 #   FRESH=1           train stage one again even when it is done
 #   FORCE=1           start although another training seems to be running
 #   DRY_RUN=1         train: write the configs and show the plan, train nothing
@@ -146,6 +147,15 @@ PY
 
     step "5/8 the training environment (a large download the first time)"
     [ -x "$TRAIN/bin/python" ] || uv venv --quiet "$TRAIN" --python 3.12 || die "could not create $TRAIN"
+    # torch goes first so the other packages build on it. TORCH_INDEX_URL picks
+    # the build: a ROCm index for AMD cards; unset, the pinned CUDA build from PyPI.
+    if [ -n "${TORCH_INDEX_URL:-}" ]; then
+        uv pip install --quiet --python "$TRAIN/bin/python" --index-url "$TORCH_INDEX_URL" torch torchaudio \
+            || die "could not install torch from $TORCH_INDEX_URL"
+    else
+        uv pip install --quiet --python "$TRAIN/bin/python" torch==2.14.1 torchaudio==2.11.0 \
+            || die "could not install torch"
+    fi
     uv pip install --quiet --python "$TRAIN/bin/python" -r "$HERE/requirements-train.txt" \
         || die "could not install the training packages"
     if ! "$TRAIN/bin/python" -c "import monotonic_align" >/dev/null 2>&1; then
