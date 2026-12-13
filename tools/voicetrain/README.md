@@ -1,5 +1,11 @@
 # Voice training for AudioUtilTTS
 
+> **Platform note:** the training path here was tested on a Radeon RX 7900 XTX
+> under Linux (Solus, with an Ubuntu 24.04 distrobox) using ROCm 7.2. It is
+> specifically for AMD cards and Linux users. It may not work on NVIDIA cards
+> or on Windows without additional modification. The NVIDIA and Windows
+> paths are not tested with these changes.
+
 Fine-tunes Kokoro on recordings of one speaker and exports a model folder the
 plugin loads. Four commands: set up once, then prepare, train and export a
 voice. The full guide is the docs page
