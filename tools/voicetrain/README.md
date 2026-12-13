@@ -52,7 +52,7 @@ and their text in one of two forms:
 - a `.txt` file with the same name beside each clip
 
 Skyrim's own voice files (`.fuz`) can be turned into such a folder with
-[fuzconvert](../fuzconvert/README.md).
+[fuzconvert](https://github.com/ShinaKoo/fuzconvert).
 
 ## Files
 
