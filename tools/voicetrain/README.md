@@ -49,12 +49,29 @@ Setup installs the CUDA build of torch from PyPI unless told otherwise. On an
 AMD card, give it a ROCm build of PyTorch first, for example:
 
 ```
-TORCH_INDEX_URL=https://download.pytorch.org/whl/nightly/rocm7.2 bash voice.sh setup
+TORCH_INDEX_URL=https://download.pytorch.org/whl/rocm7.2 bash voice.sh setup
 ```
 
-Use the index that matches your ROCm version (see pytorch.org). The GPU check
-in setup uses `torch.cuda`, which a ROCm build also provides. The kit is tested
-on NVIDIA; ROCm runs are not yet verified by the maintainers.
+Use the index for your ROCm version (see pytorch.org) and a stable release
+that matches the pinned torch version. Setup checks the GPU with `torch.cuda`,
+which a ROCm build also provides.
+
+This path was run to the end on a Radeon RX 7900 XTX (24 GB) under ROCm 7.2,
+with the following adjustments, all made by `voice.sh` itself:
+
+- **One card.** Training uses only the first GPU (`CUDA_VISIBLE_DEVICES` and
+  `HIP_VISIBLE_DEVICES` default to `0`). Stage two copies the model with
+  RCCL when there are several cards, which crashed on a two-card machine.
+- **Stage one is mel-only by default.** The discriminator gave NaN losses on
+  this build, so `TMA_epoch` is set past the last epoch. Set `ADVERSARIAL=1`
+  to keep the recipe's discriminator schedule.
+- **No expandable-segments allocator.** The ROCm build crashed with it, so the
+  training run leaves `PYTORCH_CUDA_ALLOC_CONF` empty.
+- **LSTM dropout 0 in the duration encoder.** MIOpen could not compile the
+  dropout kernel for it. With one layer the setting did nothing anyway.
+
+The kit is tested on NVIDIA. The AMD path was verified with the run above and
+has not been checked on other ROCm versions or cards.
 
 ## The clips folder
 
