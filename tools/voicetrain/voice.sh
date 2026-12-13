@@ -19,7 +19,7 @@
 #   BATCH             batch size                        (2)
 #   GPU_FRACTION      share of the card PyTorch may use (0.90)
 #   DEVICE            cuda or cpu, for the voice extraction (cuda)
-#   ADVERSARIAL=1     stage one also trains the discriminator (off: mel-only, the AMD-tested run)
+#   ADVERSARIAL=1     stage one also trains the discriminator (AMD builds: off by default)
 #   TORCH_INDEX_URL   index to take torch from, e.g. a ROCm build (PyPI CUDA build)
 #   FRESH=1           train stage one again even when it is done
 #   FORCE=1           start although another training seems to be running
@@ -149,17 +149,6 @@ elif n == 0 and "dropout=0.0," in text:
     print("models.py: already patched")
 else:
     print("models.py: LSTM not found, left as it is")
-# DataParallel copies the model with RCCL, which crashed on a two-card machine.
-t = root / "train_second.py"
-old = ('    for key in model:\n        if key != "mpd" and key != "msd" and key != "wd":\n'
-       '            model[key] = MyDataParallel(model[key])\n')
-new = ('    if torch.cuda.device_count() > 1:\n        for key in model:\n'
-       '            if key != "mpd" and key != "msd" and key != "wd":\n'
-       '                model[key] = MyDataParallel(model[key])\n')
-body = t.read_text()
-if old in body:
-    t.write_text(body.replace(old, new))
-    print("train_second.py: DataParallel only with several GPUs")
 PY
     say "recipe at $(git -C "$RECIPE" rev-parse --short HEAD)"
 
@@ -279,6 +268,9 @@ cmd_prepare() {
 
 # ---------------------------------------------------------------------- train
 
+# true when the training venv's torch is a ROCm (AMD) build
+rocm_build() { "$TRAIN/bin/python" -c 'import sys, torch; sys.exit(0 if torch.version.hip else 1)' 2>/dev/null; }
+
 # Shows a training run's progress: one step line in ten, and what matters.
 progress() {
     awk '
@@ -292,10 +284,14 @@ progress() {
 }
 
 run_stage() {  # <script> <config> <log file>
-    # one card only: several cards copy the model with RCCL, which crashed on AMD.
-    # The expandable-segments allocator crashed the ROCm build, so it stays off.
-    (cd "$RECIPE/StyleTTS2" && PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF= \
-        HIP_VISIBLE_DEVICES="${HIP_VISIBLE_DEVICES:-0}" CUDA_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES:-0}" \
+    # AMD (ROCm) builds: one card, and no expandable-segments allocator (it crashed).
+    # Other builds keep the recipe's settings.
+    local env_set=(PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True)
+    if rocm_build; then
+        env_set=(PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF=
+                 "HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0}" "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}")
+    fi
+    (cd "$RECIPE/StyleTTS2" && env "${env_set[@]}" \
         "$TRAIN/bin/python" "$HERE/run_capped.py" "$GPU_FRACTION" "$1" --config_path "$2" 2>&1) \
         | tee "$3" | progress
 }
@@ -322,11 +318,11 @@ cmd_train() {
     workers=$(nproc 2>/dev/null || echo 4)
     [ "$workers" -gt 8 ] && workers=8
 
-    # the recipe's own config with only the run-specific keys changed. Without the
-    # discriminator (the default) stage one trains the mel reconstruction alone:
-    # the discriminator run gave NaN on the AMD card.
-    tma_sed=(-e 's/^\(  TMA_epoch: \)[0-9]*/\199/')
-    [ "${ADVERSARIAL:-0}" = "1" ] && tma_sed=()
+    # the recipe's own config with only the run-specific keys changed. On AMD builds
+    # stage one trains the mel reconstruction alone unless ADVERSARIAL=1: the
+    # discriminator gave NaN losses there.
+    tma_sed=()
+    if rocm_build && [ "${ADVERSARIAL:-0}" != "1" ]; then tma_sed=(-e 's/^\(  TMA_epoch: \)[0-9]*/\199/'); fi
     sed -e "s/^batch_size: .*/batch_size: ${BATCH}/" \
         "${tma_sed[@]}" \
         -e "s/^epochs_1st: .*/epochs_1st: ${e1}/" \

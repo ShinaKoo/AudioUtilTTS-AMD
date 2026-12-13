@@ -65,12 +65,12 @@ which a ROCm build also provides.
 This path was run to the end on a Radeon RX 7900 XTX (24 GB) under ROCm 7.2,
 with the following adjustments, all made by `voice.sh` itself:
 
-- **One card.** Training uses only the first GPU (`CUDA_VISIBLE_DEVICES` and
-  `HIP_VISIBLE_DEVICES` default to `0`). Stage two copies the model with
+- **One card.** Training uses only the first GPU (`HIP_VISIBLE_DEVICES` and
+  `CUDA_VISIBLE_DEVICES` default to `0`). Stage two copies the model with
   RCCL when there are several cards, which crashed on a two-card machine.
-- **Stage one is mel-only by default.** The discriminator gave NaN losses on
-  this build, so `TMA_epoch` is set past the last epoch. Set `ADVERSARIAL=1`
-  to keep the recipe's discriminator schedule.
+- **Stage one is mel-only.** The discriminator gave NaN losses on this build,
+  so `TMA_epoch` is set past the last epoch. Set `ADVERSARIAL=1` to keep the
+  recipe's discriminator schedule.
 - **No expandable-segments allocator.** The ROCm build crashed with it, so the
   training run leaves `PYTORCH_CUDA_ALLOC_CONF` empty.
 - **LSTM dropout 0 in the duration encoder.** MIOpen could not compile the
