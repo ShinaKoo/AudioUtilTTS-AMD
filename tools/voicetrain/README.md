@@ -64,6 +64,9 @@ and their text in one of two forms:
 - `metadata.csv` in the folder, one line per clip: `file name|text`
 - a `.txt` file with the same name beside each clip
 
+Skyrim's own voice files (`.fuz`) can be turned into such a folder with
+[fuzconvert](https://github.com/ShinaKoo/fuzconvert).
+
 ## Files
 
 | File | Does |
