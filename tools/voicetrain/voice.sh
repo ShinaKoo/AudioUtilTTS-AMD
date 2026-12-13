@@ -19,6 +19,7 @@
 #   BATCH             batch size                        (2)
 #   GPU_FRACTION      share of the card PyTorch may use (0.90)
 #   DEVICE            cuda or cpu, for the voice extraction (cuda)
+#   ADVERSARIAL=1     stage one also trains the discriminator (AMD builds: off by default)
 #   TORCH_INDEX_URL   index to take torch from, e.g. a ROCm build (PyPI CUDA build)
 #   FRESH=1           train stage one again even when it is done
 #   FORCE=1           start although another training seems to be running
@@ -132,6 +133,23 @@ cmd_setup() {
         "$RECIPE/StyleTTS2/train_second.py"
     grep -q '^torch\.autograd\.set_detect_anomaly(False)' "$RECIPE/StyleTTS2/train_second.py" \
         || say "note: the anomaly detection line of train_second.py was not found; stage two may run slowly"
+    # Fixes found on AMD (ROCm) cards; each one is skipped where it is not needed.
+    python3 - "$RECIPE/StyleTTS2" <<'PY' || say "note: could not apply the ROCm fixes to the recipe"
+import pathlib, re, sys
+root = pathlib.Path(sys.argv[1])
+# MIOpen cannot compile the dropout kernel an LSTM asks for when it has a dropout
+# setting, even with one layer, where PyTorch ignores that setting.
+m = root / "models.py"
+text, n = re.subn(r"(num_layers=1,\s*batch_first=True,\s*bidirectional=True,\s*dropout=)dropout(,)",
+                  r"\g<1>0.0\2", m.read_text())
+if n == 1:
+    m.write_text(text)
+    print("models.py: LSTM dropout 0 (one layer, no effect)")
+elif n == 0 and "dropout=0.0," in text:
+    print("models.py: already patched")
+else:
+    print("models.py: LSTM not found, left as it is")
+PY
     say "recipe at $(git -C "$RECIPE" rev-parse --short HEAD)"
 
     step "4/8 the recipe's own Python environment (phonemes, export)"
@@ -250,6 +268,9 @@ cmd_prepare() {
 
 # ---------------------------------------------------------------------- train
 
+# true when the training venv's torch is a ROCm (AMD) build
+rocm_build() { "$TRAIN/bin/python" -c 'import sys, torch; sys.exit(0 if torch.version.hip else 1)' 2>/dev/null; }
+
 # Shows a training run's progress: one step line in ten, and what matters.
 progress() {
     awk '
@@ -263,7 +284,14 @@ progress() {
 }
 
 run_stage() {  # <script> <config> <log file>
-    (cd "$RECIPE/StyleTTS2" && PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True \
+    # AMD (ROCm) builds: one card, and no expandable-segments allocator (it crashed).
+    # Other builds keep the recipe's settings.
+    local env_set=(PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True)
+    if rocm_build; then
+        env_set=(PYTHONUNBUFFERED=1 PYTORCH_CUDA_ALLOC_CONF=
+                 "HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0}" "CUDA_VISIBLE_DEVICES=${CUDA_VISIBLE_DEVICES:-0}")
+    fi
+    (cd "$RECIPE/StyleTTS2" && env "${env_set[@]}" \
         "$TRAIN/bin/python" "$HERE/run_capped.py" "$GPU_FRACTION" "$1" --config_path "$2" 2>&1) \
         | tee "$3" | progress
 }
@@ -290,8 +318,13 @@ cmd_train() {
     workers=$(nproc 2>/dev/null || echo 4)
     [ "$workers" -gt 8 ] && workers=8
 
-    # the recipe's own config with only the run-specific keys changed
+    # the recipe's own config with only the run-specific keys changed. On AMD builds
+    # stage one trains the mel reconstruction alone unless ADVERSARIAL=1: the
+    # discriminator gave NaN losses there.
+    tma_sed=()
+    if rocm_build && [ "${ADVERSARIAL:-0}" != "1" ]; then tma_sed=(-e 's/^\(  TMA_epoch: \)[0-9]*/\199/'); fi
     sed -e "s/^batch_size: .*/batch_size: ${BATCH}/" \
+        "${tma_sed[@]}" \
         -e "s/^epochs_1st: .*/epochs_1st: ${e1}/" \
         -e "s/^epochs_2nd: .*/epochs_2nd: ${e2}/" \
         -e "s/^save_freq: .*/save_freq: 1000/" \
