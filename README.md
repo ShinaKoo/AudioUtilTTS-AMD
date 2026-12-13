@@ -1,5 +1,11 @@
 # AudioUtilTTS
 
+> **AMD graphics cards on Linux.** The voice training path in this fork is for AMD
+> cards on Linux, tested on a Radeon RX 7900 XTX with ROCm 7.2. It may not work on
+> NVIDIA cards or on Windows without more changes. Claude was used to convert this
+> setup to ROCm and may have issues with your specific graphics card. See
+> [`tools/voicetrain/README.md`](tools/voicetrain/README.md).
+
 Live text-to-speech for Skyrim SE. It gives a voice to lines that have none:
 
 - **Dialogue without voice files.** Plenty of mod dialogue ships as text only. The
